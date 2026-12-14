@@ -401,11 +401,29 @@ public final class GdutApi {
                     String cj = firstOf(c, "cj", "score", "zcj", "grade", "cjTotal");
                     String jd = firstOf(c, "jd", "gpa", "xfjd", "gradePoint", "jdpj");
 
+                    // 教务没有给绩点时按成绩推算：百分制 60 分 = 1.0，每 1 分 +0.1
+                    double jdNum = parseDoubleSafe(jd);
+                    if (jdNum <= 0) {
+                        double sc = parseDoubleSafe(cj);
+                        if (sc >= 60) {
+                            jdNum = Math.min(5.0, (sc - 50) / 10.0);
+                        } else if (cj.contains("优秀")) {
+                            jdNum = 4.0;
+                        } else if (cj.contains("良好")) {
+                            jdNum = 3.0;
+                        } else if (cj.contains("中等")) {
+                            jdNum = 2.0;
+                        } else if (cj.contains("及格") || cj.contains("合格")) {
+                            jdNum = 1.0;
+                        } else {
+                            jdNum = 0;
+                        }
+                    }
                     JSONObject o = new JSONObject();
                     o.put("name", name);
                     o.put("credit", xf);
                     o.put("score", cj);
-                    o.put("gpa", jd);
+                    o.put("gpa", jdNum);
                     o.put("term", c.optString("xnxqdm", ""));
                     o.put("type", c.optString("kclbmc", c.optString("kcflmc", "")));
                     list.put(o);
@@ -413,7 +431,7 @@ public final class GdutApi {
                     creditSum += xf;
                     double sc = parseDoubleSafe(cj);
                     if (sc > 0 && xf > 0) weighted += sc * xf;
-                    double g = parseDoubleSafe(jd);
+                      double g = jdNum;
                     if (g > 0 && xf > 0) {
                         gpaSum += g * xf;
                         gpaWeight += xf;
