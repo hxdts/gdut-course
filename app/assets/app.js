@@ -859,7 +859,9 @@
         })
         .catch(fail);
     }
-    call('logout').then(doLogin2).catch(doLogin2);
+    // 不能先 logout：logout 会清掉全部 cookie，把 CAS 的 7 天免登录凭证也清掉，
+    // 这样每次会话过期都要拿密码重新登。直接走 login，CAS 有 7 天免登录时会自动通过。
+    doLogin2();
   }
   function showExpired(force) {
     var c = getSavedLogin();
@@ -3439,7 +3441,8 @@
   function autoCheckUpdate() {
     call('checkUpdate', {}).then(function (r) {
       if (!r || !r.configured || r.error || !r.hasUpdate) return;
-      setTimeout(function () { promptUpdate(r); }, 700);
+      // 检测到新版本直接下载安装，不再弹窗等点「立即更新」
+      setTimeout(function () { doDownloadUpdate(r); }, 600);
     }).catch(function () {});
   }
 
