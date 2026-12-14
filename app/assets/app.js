@@ -84,6 +84,11 @@
    */
   function uiDialog(o) {
     o = o || {};
+    // 同一时间只允许一个弹窗，避免多个模态叠在一起关不掉
+    var olds = document.querySelectorAll('.ui-modal');
+    for (var oi = 0; oi < olds.length; oi++) {
+      try { olds[oi].parentNode.removeChild(olds[oi]); } catch (e) {}
+    }
     var el = document.createElement('div');
     el.className = 'ui-modal';
     var html = '<div class="ui-card">';
@@ -797,7 +802,10 @@
         if (state.expired) {
           var c0 = getSavedLogin();
           if (c0.sid && c0.pwd) {
-            setTimeout(function () { reLoginAndRetry(c0.sid, c0.pwd); }, 200);
+            // 上次自动登录失败后冷却 60 秒，期间不再自动重试，避免刷新→失败→再刷新死循环
+            if (Date.now() - (state.__lastReLoginFail || 0) >= 60000) {
+              setTimeout(function () { reLoginAndRetry(c0.sid, c0.pwd); }, 200);
+            }
           } else {
             setTimeout(showExpired, 700);
           }
@@ -840,8 +848,9 @@
     }
     function fail() {
       state.__reLogging = false;
+      state.__lastReLoginFail = Date.now();
       window.__lastErr = 'reLogin failed';
-      showExpired(true);
+      toast('自动登录失败，请稍后手动刷新');
     }
     function doLogin2() {
       call('login', { username: sid, password: pwd, captcha: '' })
@@ -853,19 +862,16 @@
     call('logout').then(doLogin2).catch(doLogin2);
   }
   function showExpired(force) {
-    if (state.__expiredShown) return;
-    state.__expiredShown = true;
-    // 只要保存过账号密码就直接静默重登，不再要求 rememberPwd 标志为真
     var c = getSavedLogin();
-    if (!force && c.sid && c.pwd) {
-      state.__expiredShown = false;
-      call('logout').then(function () {
-        autoLogin();
-      }).catch(function () {
-        autoLogin();
-      });
+    // 存过账号密码：永远不弹窗，只在后台静默重登
+    if (c.sid && c.pwd) {
+      if (state.__reLogging) return;
+      if (state.expired && Date.now() - (state.__lastReLoginFail || 0) < 60000) return;  // 失败后冷却 60 秒
+      reLoginAndRetry(c.sid, c.pwd);
       return;
     }
+    if (state.__expiredShown) return;
+    state.__expiredShown = true;
     uiDialog({
       title: '登录已过期',
       message: '教务系统会话已失效，需要重新登录才能获取最新数据。\n已显示的内容会保留。',
