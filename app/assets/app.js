@@ -1794,6 +1794,7 @@
   var EXAM_NAME = ['kcmc', 'kmmc', 'kcname', 'courseName', 'kcmcZh'];
   var EXAM_TIME = ['kssj', 'kssjms', 'sj', 'examTime', 'kssjmc', 'startTime'];
   var EXAM_DATE = ['ksrq', 'rq', 'examDate', 'date', 'kcrq', 'ksrqmc'];
+  var EXAM_PLACE = ['ksdd', 'cdmc', 'jsmc', 'place', 'examPlace', 'ksddmc', 'ksddmcZh', 'jsmcZh'];
   var EXAM_SEAT = ['zwh', 'zwhmc', 'seat', 'seatNo'];
   var EXAM_TYPE = ['ksmc', 'kslx', 'kstype', 'ksxzmc'];
   var EXAM_TERM = ['xnxqdm', 'xnxq', 'term'];
@@ -3250,6 +3251,7 @@
 
   $('#rowWallClear').addEventListener('click', clearWallpaper);
   if ($('#rowWallDefault')) $('#rowWallDefault').addEventListener('click', useDefaultWall);
+  if ($('#rowDiag')) $('#rowDiag').addEventListener('click', function () { showDiagnostics(); });
 
   /** 下载并安装 */
   function doDownloadUpdate(r) {
