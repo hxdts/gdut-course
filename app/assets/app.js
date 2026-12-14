@@ -142,6 +142,7 @@
     examRows: [],
     cetError: '',
     fitError: '',
+    gradeSample: '',
     examError: '',
     expired: false,
     offline: false,
@@ -735,6 +736,7 @@
             score: c.score || '', gpa: isNaN(parseFloat(c.gpa)) ? null : parseFloat(c.gpa)
           };
         });
+        state.gradeSample = g.sample || '';
         state.gpa = g.gpa > 0 ? g.gpa : null;
         state.avgScore = g.avgScore > 0 ? g.avgScore : null;
         state.totalCredit = g.creditSum || 0;
@@ -778,7 +780,9 @@
         // 成功刷新不再弹底部提示（只在异常时提示），避免每次刷新都打扰
         var errMsg = '';
         if (state.expired) {
-          errMsg = '登录已过期，显示的是本地数据';
+          // 有账号密码就静默重登，不提示登录过期
+          var cExp = getSavedLogin();
+          if (!(cExp.sid && cExp.pwd)) errMsg = '登录已过期，显示的是本地数据';
         } else if (state.ttError) {
           errMsg = '刷新失败：' + state.ttError;
         } else if (state.offline) {
@@ -827,32 +831,29 @@
         state.__reLogging = false;
         state.expired = false;
         state.__expiredShown = false;
-        refresh(true);   // 静默刷新
+        refresh(true);
       }, 250);
+    }
+    function fail() {
+      state.__reLogging = false;
+      window.__lastErr = 'reLogin failed';
+      showExpired(true);
     }
     function doLogin2() {
       call('login', { username: sid, password: pwd, captcha: '' })
         .then(function (r) {
-          if (r && r.ok && !r.error) {
-            retry();
-          } else {
-            state.__reLogging = false;
-            showExpired();
-          }
+          if (r && r.ok && !r.error) retry(); else fail();
         })
-        .catch(function () {
-          state.__reLogging = false;
-          showExpired();
-        });
+        .catch(fail);
     }
     call('logout').then(doLogin2).catch(doLogin2);
   }
-  function showExpired() {
+  function showExpired(force) {
     if (state.__expiredShown) return;
     state.__expiredShown = true;
     // 只要保存过账号密码就直接静默重登，不再要求 rememberPwd 标志为真
     var c = getSavedLogin();
-    if (c.sid && c.pwd) {
+    if (!force && c.sid && c.pwd) {
       state.__expiredShown = false;
       call('logout').then(function () {
         autoLogin();
@@ -1791,8 +1792,8 @@
 
   /* ================= 考试安排 ================= */
   var EXAM_NAME = ['kcmc', 'kmmc', 'kcname', 'courseName', 'kcmcZh'];
-  var EXAM_TIME = ['kssj', 'ksrq', 'kssjms', 'sj', 'examTime', 'kssjmc', 'startTime'];
-  var EXAM_PLACE = ['ksdd', 'cdmc', 'jsmc', 'place', 'examPlace', 'ksddmc'];
+  var EXAM_TIME = ['kssj', 'kssjms', 'sj', 'examTime', 'kssjmc', 'startTime'];
+  var EXAM_DATE = ['ksrq', 'rq', 'examDate', 'date', 'kcrq', 'ksrqmc'];
   var EXAM_SEAT = ['zwh', 'zwhmc', 'seat', 'seatNo'];
   var EXAM_TYPE = ['ksmc', 'kslx', 'kstype', 'ksxzmc'];
   var EXAM_TERM = ['xnxqdm', 'xnxq', 'term'];
@@ -1803,6 +1804,27 @@
       if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
     }
     return '';
+  }
+
+  /** 拼出考试的具体日期时间；字段名认不出来时，从整行里找像日期/时间的值兜底 */
+  function examWhen(r) {
+    var d = examText(r, EXAM_DATE);
+    var t = examText(r, EXAM_TIME);
+    if (d && t && t.indexOf(d) >= 0) return t;
+    if (d && t) return d + ' ' + t;
+    if (d) return d;
+    if (t) return t;
+    var found = [];
+    Object.keys(r).forEach(function (k) {
+      var v = r[k];
+      if (v === null || v === undefined) return;
+      var sv = String(v).trim();
+      if (!sv || sv.length > 60) return;
+      if (/(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})|(\d{1,2}:\d{2})|(星期|周[一二三四五六日天])|(\d+\s*周)/.test(sv)) {
+        if (found.indexOf(sv) < 0) found.push(sv);
+      }
+    });
+    return found.join(' ');
   }
 
   function renderExam() {
@@ -1824,14 +1846,14 @@
     var list = rows.filter(function (r) { return examText(r, EXAM_NAME) !== ''; });
     if (!list.length) list = rows;
     list = list.slice().sort(function (a, b) {
-      var ta = examText(a, EXAM_TIME), tb = examText(b, EXAM_TIME);
+      var ta = examWhen(a), tb = examWhen(b);
       return ta < tb ? -1 : (ta > tb ? 1 : 0);
     });
 
     var html = '<div class="card"><div class="card-title">考试安排 · ' + list.length + ' 场</div>';
     list.forEach(function (r) {
       var name = examText(r, EXAM_NAME) || '未知科目';
-      var time = examText(r, EXAM_TIME);
+      var time = examWhen(r);
       var place = examText(r, EXAM_PLACE);
       var seat = examText(r, EXAM_SEAT);
       var type = examText(r, EXAM_TYPE);
@@ -1970,6 +1992,12 @@
         html += '<div class="diag-row"><div class="u">' + esc(r.n) + '</div>' +
           '<div class="m">' + esc(r.t || '') + '</div></div>';
       });
+    }
+
+    if (state.gradeSample) {
+      html += '<div class="muted" style="margin:14px 0 8px">成绩原始字段（用于诊断绩点）</div>';
+      html += '<div class="diag-row"><div class="u" style="word-break:break-all">' +
+        esc(String(state.gradeSample).slice(0, 600)) + '</div></div>';
     }
 
     if (log.length) {
