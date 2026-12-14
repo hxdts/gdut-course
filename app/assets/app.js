@@ -3474,8 +3474,8 @@
   function autoCheckUpdate() {
     call('checkUpdate', {}).then(function (r) {
       if (!r || !r.configured || r.error || !r.hasUpdate) return;
-      // 检测到新版本直接下载安装，不再弹窗等点「立即更新」
-      setTimeout(function () { doDownloadUpdate(r); }, 600);
+      // 检测到新版本先弹窗让用户知道，点「立即更新」才开始下载
+      setTimeout(function () { promptUpdate(r); }, 600);
     }).catch(function () {});
   }
 
