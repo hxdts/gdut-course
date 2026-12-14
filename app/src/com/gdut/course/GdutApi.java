@@ -266,7 +266,7 @@ public final class GdutApi {
                 return out.toString();
             }
             JSONObject src = new JSONObject(r.body);
-            JSONArray rows = src.optJSONArray("rows");
+            JSONArray rows = pickArray(src);
             out.put("rows", rows == null ? new JSONArray() : rows);
             out.put("total", src.optInt("total", rows == null ? 0 : rows.length()));
             return out.toString();
@@ -274,6 +274,72 @@ public final class GdutApi {
             try {
                 out.put("rows", new JSONArray());
                 out.put("error", "解析失败：" + t.getClass().getSimpleName());
+            } catch (Throwable ignored) {
+            }
+            return out.toString();
+        }
+    }
+
+    /** 兼容不同版本的列表字段名：rows / data / list / items / records / result */
+    private static JSONArray pickArray(JSONObject src) {
+        if (src == null) return null;
+        String[] keys = {"rows", "data", "list", "items", "records", "result"};
+        for (int i = 0; i < keys.length; i++) {
+            JSONArray a = src.optJSONArray(keys[i]);
+            if (a != null) return a;
+        }
+        return null;
+    }
+
+    /** 考试安排。教务各版本入口不同，依次尝试常见地址，拿到非空就用。 */
+    public static String exam() {
+        JSONObject out = new JSONObject();
+        String[] paths = {
+                "/xsksap!getDataList.action",
+                "/kwkcxx!getDataList.action",
+                "/xskscxx!getDataList.action",
+                "/ksap!getDataList.action"
+        };
+        try {
+            JSONArray best = null;
+            String bestPath = "";
+            boolean anyExpired = false;
+            for (int i = 0; i < paths.length; i++) {
+                String p = paths[i];
+                Net.Resp r = Net.follow("GET", BASE + p + "?page=1&rows=200", null, 4, HDR);
+                if (r.body == null || r.body.trim().isEmpty()) continue;
+                if (expired(r.body)) { anyExpired = true; break; }
+                JSONObject src;
+                try {
+                    src = new JSONObject(r.body);
+                } catch (Throwable t) {
+                    continue;   // 不是 JSON（多半 404 页面），换下一个
+                }
+                JSONArray rows = pickArray(src);
+                if (rows != null && rows.length() > 0) {
+                    best = rows;
+                    bestPath = p;
+                    break;
+                }
+            }
+            if (anyExpired) {
+                out.put("rows", new JSONArray());
+                out.put("expired", true);
+                out.put("error", "登录已过期，请重新登录");
+                return out.toString();
+            }
+            if (best == null) {
+                out.put("rows", new JSONArray());
+                out.put("error", "教务系统没有返回考试安排（本学期可能还没排考）");
+                return out.toString();
+            }
+            out.put("rows", best);
+            out.put("source", bestPath);
+            return out.toString();
+        } catch (Throwable t) {
+            try {
+                out.put("rows", new JSONArray());
+                out.put("error", "考试安排解析失败：" + t.getClass().getSimpleName());
             } catch (Throwable ignored) {
             }
             return out.toString();
@@ -298,7 +364,7 @@ public final class GdutApi {
                 return out.toString();
             }
             JSONObject src = new JSONObject(r.body);
-            JSONArray rows = src.optJSONArray("rows");
+            JSONArray rows = pickArray(src);
             JSONArray list = new JSONArray();
             double creditSum = 0, weighted = 0, gpaSum = 0, gpaWeight = 0;
             if (rows != null) {
