@@ -143,6 +143,10 @@ public class Bridge {
             return "{\"ok\":true,\"data\":" + GdutApi.fitness() + "}";
         }
 
+        if ("exam".equals(action)) {
+            return "{\"ok\":true,\"data\":" + GdutApi.exam() + "}";
+        }
+
         if ("dumpNet".equals(action)) {
             // 同步向站点 WebView 取回嗅探到的网络记录
             String arr = act.evalSiteSync(Sniffer.DUMP_JS, 12000);
