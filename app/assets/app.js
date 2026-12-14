@@ -634,6 +634,10 @@
     }
     var ds = state.days || [];
     for (var j = 0; j < ds.length; j++) s += (ds[j].date || '') + ',';
+    s += '|E' + (state.examRows || []).length;
+    (state.examRows || []).forEach(function (r) {
+      s += (r.kcmc || r.kmmc || r.kcname || '') + (r.ksrq || '') + (r.kssj || '');
+    });
     return s;
   }
   function refresh(silent) {
@@ -1521,8 +1525,9 @@
           var span = Math.min((c.end || c.start) - c.start + 1, sections.length - idx);
           html += '<div class="tt-cell" style="grid-row:' + row + ' / span ' + span +
             ';grid-column:' + (d + 1) + '">' +
-            '<div class="tt-course" data-idx="' + c.__i + '" style="background:' + colorOf(c.name) + '">' +
+            '<div class="tt-course' + (c.isExam ? ' exam' : '') + '" data-idx="' + c.__i + '" style="background:' + (c.isExam ? '#e0483f' : colorOf(c.name)) + '">' +
             '<span class="n">' + esc(shortName(c.name)) + '</span>' +
+            (c.isExam ? '<span class="exam-tag">考试</span>' : '') +
             (c.room ? '<span class="r room">' + esc(c.room) + '</span>' : '') +
             (c.teacher ? '<span class="r teacher">' + esc(c.teacher) + '</span>' : '') +
             '</div></div>';
@@ -1562,7 +1567,72 @@
     }
     return out;
   }
+  /* ===== 把考试安排并进课表 ===== */
+  // 把一条考试转成课表里的"格子"：算出第几周、周几、第几节
+  function examSlot(r) {
+    var dateStr = examText(r, EXAM_DATE);
+    var timeStr = examText(r, EXAM_TIME);
+    var all = dateStr + ' ' + timeStr;
+    var m = all.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    var termStart = parseYmd(state.termStart || state.startDate);
+    if (!termStart) return null;
+    var diff = Math.floor((d.getTime() - termStart.getTime()) / 86400000);
+    if (diff < 0) return null;
+    var week = Math.floor(diff / 7) + 1;
+    var day = diff % 7 + 1;
+
+    // 按开始时间匹配最近的节次
+    var sec = 1;
+    var tm = timeStr.match(/(\d{1,2}):(\d{2})/);
+    if (tm) {
+      var mins = (+tm[1]) * 60 + (+tm[2]);
+      var bestD = 9999;
+      SECTIONS.forEach(function (s, i) {
+        var pp = String(s[0]).split(':');
+        var sm = (+pp[0]) * 60 + (+pp[1]);
+        var dd = Math.abs(sm - mins);
+        if (dd < bestD) { bestD = dd; sec = i + 1; }
+      });
+    }
+    return {
+      name: examText(r, EXAM_NAME) || '考试',
+      teacher: '', room: examText(r, EXAM_PLACE), code: '',
+      day: day, start: sec, end: sec, weeks: '',
+      isExam: true, week: week,
+      __i: -1
+    };
+  }
+
+  // 某一周的考试（转换成课表格子）
+  function examsForWeek(w) {
+    var out = [];
+    (state.examRows || []).forEach(function (r) {
+      var s = null;
+      try { s = examSlot(r); } catch (e) {}
+      if (s && s.week === w) out.push(s);
+    });
+    return out;
+  }
+
+  // 考试和课程合并成一周的格子；考试占到的格子，课程让位
+  function withExams(courses, w) {
+    var ex = [];
+    try { ex = examsForWeek(w); } catch (e) {}
+    if (!ex.length) return courses;
+    var keys = {};
+    ex.forEach(function (c) { keys[c.day + '_' + c.start] = 1; });
+    var kept = (courses || []).filter(function (c) {
+      var e = c.end || c.start;
+      for (var k = c.start; k <= e; k++) if (keys[c.day + '_' + k]) return false;
+      return true;
+    });
+    return kept.concat(ex);
+  }
+
   function renderTimetable() {
+
     var wrap = $('#ttWrap');
     var cs = state.courses;
 
@@ -1583,9 +1653,9 @@
     var nextC = coursesOfWeek(curW + 1);
     var html = '<div class="tt-scroll" id="ttScroll">' +
       '<div class="tt-strip" id="ttStrip">' +
-      '<div class="tt-week">' + buildPane(prevC.courses, daysOfWeek(curW - 1)) + '</div>' +
-      '<div class="tt-week">' + buildPane(cs, (state.days && state.days.length) ? state.days : daysOfWeek(curW)) + '</div>' +
-      '<div class="tt-week">' + buildPane(nextC.courses, daysOfWeek(curW + 1)) + '</div>' +
+      '<div class="tt-week">' + buildPane(withExams(prevC.courses, curW - 1), daysOfWeek(curW - 1)) + '</div>' +
+      '<div class="tt-week">' + buildPane(withExams(cs, curW), (state.days && state.days.length) ? state.days : daysOfWeek(curW)) + '</div>' +
+      '<div class="tt-week">' + buildPane(withExams(nextC.courses, curW + 1), daysOfWeek(curW + 1)) + '</div>' +
       '</div></div>';
     // ★ 增量更新：始终保留外层 DOM（重建外层会让过渡动画消失）
     var existStrip = $('#ttStrip');
@@ -1594,17 +1664,17 @@
       var multi = !!state.forceRebuild;
       if (multi || rot === 0) {
         // 跨多周或普通刷新：三页内容全部重建，但不动外层结构（保住过渡动画）
-        existStrip.children[0].innerHTML = buildPane(prevC.courses, daysOfWeek(curW - 1));
-        existStrip.children[1].innerHTML = buildPane(cs, (state.days && state.days.length) ? state.days : daysOfWeek(curW));
-        existStrip.children[2].innerHTML = buildPane(nextC.courses, daysOfWeek(curW + 1));
+        existStrip.children[0].innerHTML = buildPane(withExams(prevC.courses, curW - 1), daysOfWeek(curW - 1));
+        existStrip.children[1].innerHTML = buildPane(withExams(cs, curW), (state.days && state.days.length) ? state.days : daysOfWeek(curW));
+        existStrip.children[2].innerHTML = buildPane(withExams(nextC.courses, curW + 1), daysOfWeek(curW + 1));
       } else if (rot > 0) {
         // 切到下一周：把第一页挪到末尾，只重建新的「下一周」这一页
         existStrip.appendChild(existStrip.children[0]);
-        existStrip.children[2].innerHTML = buildPane(nextC.courses, daysOfWeek(curW + 1));
+        existStrip.children[2].innerHTML = buildPane(withExams(nextC.courses, curW + 1), daysOfWeek(curW + 1));
       } else {
         // 切到上一周：把最后一页挪到最前，只重建新的「上一周」这一页
         existStrip.insertBefore(existStrip.children[2], existStrip.children[0]);
-        existStrip.children[0].innerHTML = buildPane(prevC.courses, daysOfWeek(curW - 1));
+        existStrip.children[0].innerHTML = buildPane(withExams(prevC.courses, curW - 1), daysOfWeek(curW - 1));
       }
       renderCourseList(cs);
       $('#weekLabel').textContent = '第 ' + (state.week || 1) + ' 周';
@@ -1691,9 +1761,8 @@
     gs.slice().sort(function (a, b) { return b.credit - a.credit; }).forEach(function (g) {
       html += '<div class="course-row"><div style="flex:1">' +
         '<div class="nm">' + esc(g.name) + '</div>' +
-        '<div class="meta">' + (g.credit ? g.credit + ' 学分' : '') +
-        (g.gpa != null ? ' · 绩点 ' + g.gpa.toFixed(2) : '') + '</div></div>' +
-        '<div class="score-pill ' + scoreClass(g.score) + '">' + esc(g.score || '—') + '</div></div>';
+'<div class="meta">' + (g.credit ? g.credit + ' 学分' : '') + '</div></div>' +
+'<div class="score-pill ' + scoreClass(g.score) + '">' + (g.gpa != null ? g.gpa.toFixed(2) : '—') + '</div></div>';
     });
     html += '</div>';
 
