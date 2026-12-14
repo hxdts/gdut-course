@@ -365,6 +365,22 @@ public final class GdutApi {
             }
             JSONObject src = new JSONObject(r.body);
             JSONArray rows = pickArray(src);
+            // 有些学期不带 xnxqdm 会返回空，这里空的话再带当前学期试一次
+            if (rows == null || rows.length() == 0) {
+                try {
+                    String tTerm = currentTerm();
+                    Net.Resp r2 = Net.follow("GET", url + "&xnxqdm=" + tTerm, null, 4, HDR);
+                    if (r2.body != null && !r2.body.trim().isEmpty() && !expired(r2.body)) {
+                        JSONObject s2 = new JSONObject(r2.body);
+                        JSONArray rows2 = pickArray(s2);
+                        if (rows2 != null && rows2.length() > 0) {
+                            src = s2;
+                            rows = rows2;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
             JSONArray list = new JSONArray();
             double creditSum = 0, weighted = 0, gpaSum = 0, gpaWeight = 0;
             if (rows != null) {
