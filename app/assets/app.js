@@ -423,10 +423,12 @@
         state.ttError = '';
       }
       if (state.week < 1) state.week = 1;
+      loadApiCache();   // 成绩/考试先用本地缓存画出来，不等网络
       renderTimetable();
       renderGrades();
       renderCet();
       renderFitness();
+      renderExam();
       renderLastUpdated();
     } catch (e) {
       window.__lastErr = 'enterApp render: ' + (e && e.message);
@@ -458,6 +460,36 @@
       "for(var j=0;j<fr.length;j++){try{var r=scan(fr[j].contentDocument);if(r)return r;}catch(e){}}" +
       "return '';}" +
       "return {hit:scan(document),url:location.href};}())";
+  }
+
+  /* ================= 成绩/考试等本地缓存（离线兜底） ================= */
+  function saveApiCache() {
+    try {
+      localStorage.setItem('gc_api', JSON.stringify({
+        grades: state.grades, gpa: state.gpa, avgScore: state.avgScore,
+        totalCredit: state.totalCredit,
+        exam: state.examRows, cet: state.cetRows, fit: state.fitRows,
+        savedAt: Date.now()
+      }));
+    } catch (e) {}
+  }
+
+  function loadApiCache() {
+    try {
+      var raw = localStorage.getItem('gc_api');
+      if (!raw) return;
+      var o = JSON.parse(raw);
+      if (!o) return;
+      if (!(state.grades && state.grades.length) && o.grades && o.grades.length) {
+        state.grades = o.grades;
+        state.gpa = (o.gpa != null) ? o.gpa : null;
+        state.avgScore = (o.avgScore != null) ? o.avgScore : null;
+        state.totalCredit = o.totalCredit || 0;
+      }
+      if (!(state.examRows && state.examRows.length) && o.exam && o.exam.length) state.examRows = o.exam;
+      if (!(state.cetRows && state.cetRows.length) && o.cet && o.cet.length) state.cetRows = o.cet;
+      if (!(state.fitRows && state.fitRows.length) && o.fit && o.fit.length) state.fitRows = o.fit;
+    } catch (e) {}
   }
 
   /* ================= 课表本地缓存（离线兜底） ================= */
@@ -669,6 +701,7 @@
       setRefreshing(false);
       if (msg) toast(msg);
       try {
+        saveApiCache();   // 成绩、考试、四六级、体测都落本地，离线也能看
         // 数据没变化就不重绘课表，避免启动/刷新时白闪
         var sig = ttSig();
         if (sig !== state.__ttSig) { state.__ttSig = sig; state.__colorMap = null; renderTimetable(); }
