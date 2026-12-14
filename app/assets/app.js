@@ -139,8 +139,10 @@
     grades: [],
     cetRows: [],
     fitRows: [],
+    examRows: [],
     cetError: '',
     fitError: '',
+    examError: '',
     expired: false,
     offline: false,
     offlineAt: 0,
@@ -663,6 +665,7 @@
         renderGrades();
         renderCet();
         renderFitness();
+        renderExam();
         renderDiagnostics();
         if (state.updatedAt) renderLastUpdated();
         else setWho(state.sid ? '学号 ' + state.sid : '已连接教务系统');
@@ -756,6 +759,17 @@
           state.fitError = '';
         } else {
           state.fitError = f.error;
+        }
+        return call('exam', {});
+      })
+      .then(function (ex) {
+        ex = ex || {};
+        if (ex.expired) state.expired = true;
+        if (!ex.error) {
+          state.examRows = ex.rows || [];
+          state.examError = '';
+        } else {
+          state.examError = ex.error;
         }
         state.netCount = state.courses.length;
         state.updatedAt = Date.now();
@@ -1645,8 +1659,9 @@
     if (!gs.length) {
       wrap.innerHTML = emptyState(
         '还没有成绩数据',
-        '打开教务系统进入「成绩查询」页面，成绩会自动被读取。',
-        '打开教务系统'
+        state.gradeError ? state.gradeError
+          : '打开教务系统进入「成绩查询」页面，成绩会自动被读取。',
+        '重新加载'
       );
       bindOpenSite(wrap);
       return;
@@ -1774,6 +1789,65 @@
     wrap.innerHTML = rowsToCards(rows);
   }
 
+  /* ================= 考试安排 ================= */
+  var EXAM_NAME = ['kcmc', 'kmmc', 'kcname', 'courseName', 'kcmcZh'];
+  var EXAM_TIME = ['kssj', 'ksrq', 'kssjms', 'sj', 'examTime', 'kssjmc', 'startTime'];
+  var EXAM_PLACE = ['ksdd', 'cdmc', 'jsmc', 'place', 'examPlace', 'ksddmc'];
+  var EXAM_SEAT = ['zwh', 'zwhmc', 'seat', 'seatNo'];
+  var EXAM_TYPE = ['ksmc', 'kslx', 'kstype', 'ksxzmc'];
+  var EXAM_TERM = ['xnxqdm', 'xnxq', 'term'];
+
+  function examText(r, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      var v = r[keys[i]];
+      if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+    }
+    return '';
+  }
+
+  function renderExam() {
+    var wrap = $('#examWrap');
+    if (!wrap) return;
+    var rows = state.examRows || [];
+    if (!rows.length) {
+      wrap.innerHTML = emptyState(
+        '还没有考试安排',
+        state.examError ? state.examError
+          : '教务系统「考试安排」里暂无记录，排考公布后这里会自动出现。',
+        '重新加载'
+      );
+      bindOpenSite(wrap);
+      return;
+    }
+
+    // 只保留有科目名的行，按时间排序（能解析成日期的排前面）
+    var list = rows.filter(function (r) { return examText(r, EXAM_NAME) !== ''; });
+    if (!list.length) list = rows;
+    list = list.slice().sort(function (a, b) {
+      var ta = examText(a, EXAM_TIME), tb = examText(b, EXAM_TIME);
+      return ta < tb ? -1 : (ta > tb ? 1 : 0);
+    });
+
+    var html = '<div class="card"><div class="card-title">考试安排 · ' + list.length + ' 场</div>';
+    list.forEach(function (r) {
+      var name = examText(r, EXAM_NAME) || '未知科目';
+      var time = examText(r, EXAM_TIME);
+      var place = examText(r, EXAM_PLACE);
+      var seat = examText(r, EXAM_SEAT);
+      var type = examText(r, EXAM_TYPE);
+      var meta = [];
+      if (time) meta.push(time);
+      if (place) meta.push('地点 ' + place);
+      if (seat) meta.push('座位 ' + seat);
+      if (type) meta.push(type);
+      html += '<div class="course-row"><div style="flex:1">' +
+        '<div class="nm">' + esc(name) + '</div>' +
+        '<div class="meta">' + esc(meta.join(' · ')) + '</div>' +
+        '</div></div>';
+    });
+    html += '</div>';
+    wrap.innerHTML = html;
+  }
   function emptyState(title, desc, action) {
     return '<div class="empty">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="#2f6bff" stroke-width="1.4" stroke-linecap="round">' +
@@ -1796,7 +1870,7 @@
   }
 
   /* ================= 页面切换 ================= */
-  var TITLES = { tt: '我的课表', grade: '成绩与绩点', cet: '英语四六级', fit: '体测成绩', me: '我的' };
+  var TITLES = { tt: '我的课表', grade: '成绩与绩点', cet: '英语四六级', fit: '体测成绩', exam: '考试安排', me: '我的' };
 
   function switchPage(p) {
     $$('.tab').forEach(function (t) { t.classList.toggle('active', t.dataset.page === p); });
@@ -1805,6 +1879,10 @@
     if (page) page.classList.add('active');
     if ($('#pageTitle')) $('#pageTitle').textContent = TITLES[p] || '广工课表';
     $('.content').scrollTop = 0;
+    // 切到还没渲染过的页面时补一次渲染，避免显示空白
+    try {
+      if (p === 'exam') renderExam();
+    } catch (e) {}
   }
 
   /* ================= 协议 ================= */
@@ -1858,6 +1936,7 @@
     p.push('第 ' + (state.week || 1) + ' 周');
     p.push((state.courses || []).length + ' 节课');
     p.push((state.grades || []).length + ' 门成绩');
+    p.push((state.examRows || []).length + ' 场考试');
     if (state.ttError) p.push('课表：' + state.ttError);
     if (state.gradeError) p.push('成绩：' + state.gradeError);
     return p.join(' · ');
