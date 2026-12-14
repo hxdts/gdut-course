@@ -280,6 +280,15 @@ public final class GdutApi {
         }
     }
 
+    /** 取第一个非空字段值（兼容不同版本的字段名） */
+    private static String firstOf(JSONObject o, String... keys) {
+        if (o == null) return "";
+        for (int i = 0; i < keys.length; i++) {
+            String v = o.optString(keys[i], "").trim();
+            if (!v.isEmpty()) return v;
+        }
+        return "";
+    }
     /** 兼容不同版本的列表字段名：rows / data / list / items / records / result */
     private static JSONArray pickArray(JSONObject src) {
         if (src == null) return null;
@@ -386,11 +395,11 @@ public final class GdutApi {
             if (rows != null) {
                 for (int i = 0; i < rows.length(); i++) {
                     JSONObject c = rows.getJSONObject(i);
-                    String name = c.optString("kcmc", "").trim();
+                    String name = firstOf(c, "kcmc", "kcmcZh", "kmname", "kcname", "courseName", "name");
                     if (name.isEmpty()) continue;
-                    double xf = parseDoubleSafe(c.optString("xf", "0"));
-                    String cj = c.optString("cj", "").trim();
-                    String jd = c.optString("jd", "").trim();
+                    double xf = parseDoubleSafe(firstOf(c, "xf", "credit", "xfNum", "xuefen"));
+                    String cj = firstOf(c, "cj", "score", "zcj", "grade", "cjTotal");
+                    String jd = firstOf(c, "jd", "gpa", "xfjd", "gradePoint", "jdpj");
 
                     JSONObject o = new JSONObject();
                     o.put("name", name);
@@ -416,6 +425,13 @@ public final class GdutApi {
             out.put("creditSum", creditSum);
             out.put("avgScore", weighted > 0 && creditSum > 0 ? weighted / creditSum : 0);
             out.put("gpa", gpaWeight > 0 ? gpaSum / gpaWeight : 0);
+            // 供诊断使用：第一条课程的原始字段（成绩字段名对不上时看这个）
+            try {
+                if (rows != null && rows.length() > 0) {
+                    out.put("sample", rows.getJSONObject(0).toString());
+                }
+            } catch (Throwable ignored) {
+            }
             return out.toString();
         } catch (Throwable t) {
             try {
