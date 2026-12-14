@@ -433,6 +433,8 @@
     } catch (e) {
       window.__lastErr = 'enterApp render: ' + (e && e.message);
     }
+    // 自动检查更新放在这里：所有进入主界面的路径都会经过 enterApp
+    setTimeout(autoCheckUpdate, 900);
     setTimeout(function () {
       refresh(false);
     }, 300);
@@ -3621,7 +3623,6 @@
         state.sid = s.sid || '';
         state.name = s.name || '';
         enterApp();
-        setTimeout(autoCheckUpdate, 900);
       } else {
         $('#login').classList.remove('booting');
         if (s && s.sid) $('#sid').value = s.sid;
