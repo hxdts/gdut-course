@@ -41,7 +41,7 @@
     <div class="field">
       <svg viewBox="0 0 24 24" fill="none" stroke="#8b93a7" stroke-width="1.9" stroke-linecap="round">
         <rect x="4" y="10" width="16" height="10.5" rx="2.6"/>
-        <path d="M8 10v15.6a4 4 0 0 1 8 0V10"/>
+        <path d="M8 10v15.7a4 4 0 0 1 8 0V10"/>
       </svg>
       <input id="pwd" type="password" placeholder="统一身份认证密码" autocomplete="current-password">
     </div>
@@ -124,6 +124,11 @@
     <!-- 体测 -->
     <div class="page" id="page-fit">
       <div id="fitWrap"></div>
+    </div>
+
+    <!-- 考试安排 -->
+    <div class="page" id="page-exam">
+      <div id="examWrap"></div>
     </div>
 
     <!-- 我的 -->
@@ -216,7 +221,7 @@
         <div class="course-row" id="rowUpdate">
           <div style="flex:1">
             <div class="nm">在线检查更新</div>
-            <div class="meta" id="verMeta">当前版本 v15.6</div>
+            <div class="meta" id="verMeta">当前版本 v15.7</div>
           </div>
           <div style="color:var(--sub)">›</div>
         </div>
@@ -276,6 +281,13 @@
       </svg>
       <span>体测</span>
     </div>
+    <div class="tab" data-page="exam">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 3.5h10a2 2 0 0 1 2 2V20l-3.5-2-3.5 2-3.5-2L5 20V5.5a2 2 0 0 1 2-2z"/>
+        <path d="M9 8h6M9 11.5h6"/>
+      </svg>
+      <span>考试</span>
+    </div>
     <div class="tab" data-page="me">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
         <circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c0-3.6 3.3-6 7.5-6s7.5 2.4 7.5 6"/>
@@ -319,6 +331,7 @@
 <div id="gdbg" style="display:none;position:fixed;left:8px;bottom:86px;z-index:99999;background:rgba(0,0,0,.82);color:#4ade80;font:11px/1.5 monospace;padding:8px 10px;border-radius:10px;max-width:92vw;white-space:pre-wrap;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.4)"></div>
 </body>
 </html>
+
 
 
 
