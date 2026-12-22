@@ -1391,7 +1391,19 @@
     html += csRow('时间', '<b>' + esc(when) + '</b>' +
       (slot ? '<br><span style="color:#8b93a7;font-size:12px">第 ' + slot.week + ' 周 周' + DAY[slot.day - 1] +
         ' 第 ' + slot.start + (slot.end !== slot.start ? '-' + slot.end : '') + ' 节</span>' : ''));
-    html += csRow('地点', esc(examText(r, EXAM_PLACE) || '未安排教室'));
+    var placeTxt = examText(r, EXAM_PLACE);
+    if (placeTxt) {
+      html += csRow('地点', esc(placeTxt));
+    } else {
+      // 地点字段名认不出来：把这一行的所有字段都列出来，至少能看到教室信息
+      var kv = Object.keys(r).filter(function (k) {
+        var v = r[k];
+        return v !== null && v !== undefined && String(v).trim() !== '';
+      }).map(function (k) {
+        return k + '=' + String(r[k]).slice(0, 50);
+      }).join('  ');
+      html += csRow('该行字段', '<span style="word-break:break-all;font-size:12px">' + esc(kv) + '</span>');
+    }
     var seat = examText(r, EXAM_SEAT);
     if (seat) html += csRow('座位', esc(seat));
     var type = examText(r, EXAM_TYPE);
@@ -2008,16 +2020,18 @@
       return;
     }
 
-    // 只保留有科目名的行，按时间排序（能解析成日期的排前面）
-    var list = rows.filter(function (r) { return examText(r, EXAM_NAME) !== ''; });
-    if (!list.length) list = rows;
-    list = list.slice().sort(function (a, b) {
-      var ta = examWhen(a), tb = examWhen(b);
+    // 只保留有科目名的行，按时间排序（保留原始索引，点开详情要用）
+    var items = rows.map(function (r, i) { return { r: r, i: i }; });
+    var list = items.filter(function (it) { return examText(it.r, EXAM_NAME) !== ''; });
+    if (!list.length) list = items;
+    list.sort(function (a, b) {
+      var ta = examWhen(a.r), tb = examWhen(b.r);
       return ta < tb ? -1 : (ta > tb ? 1 : 0);
     });
 
     var html = '<div class="card"><div class="card-title">考试安排 · ' + list.length + ' 场</div>';
-    list.forEach(function (r) {
+    list.forEach(function (it) {
+      var r = it.r;
       var name = examText(r, EXAM_NAME) || '未知科目';
       var time = examWhen(r);
       var place = examText(r, EXAM_PLACE);
@@ -2028,10 +2042,10 @@
       if (place) meta.push('地点 ' + place);
       if (seat) meta.push('座位 ' + seat);
       if (type) meta.push(type);
-      html += '<div class="course-row"><div style="flex:1">' +
+      html += '<div class="course-row exam-item" data-ei="' + it.i + '"><div style="flex:1">' +
         '<div class="nm">' + esc(name) + '</div>' +
         '<div class="meta">' + esc(meta.join(' · ')) + '</div>' +
-        '</div></div>';
+        '</div><div style="color:var(--sub)">›</div></div>';
     });
     html += '</div>';
     wrap.innerHTML = html;
@@ -2158,6 +2172,12 @@
         html += '<div class="diag-row"><div class="u">' + esc(r.n) + '</div>' +
           '<div class="m">' + esc(r.t || '') + '</div></div>';
       });
+    }
+
+    if (state.examRows && state.examRows.length) {
+      html += '<div class="muted" style="margin:14px 0 8px">考试原始字段（第一条）</div>';
+      html += '<div class="diag-row"><div class="u" style="word-break:break-all">' +
+        esc(JSON.stringify(state.examRows[0]).slice(0, 900)) + '</div></div>';
     }
 
     if (state.gradeSample) {
@@ -2989,6 +3009,18 @@
   $('#weekLabel').addEventListener('click', function () { showWeekPicker(); });
 
   $('#courseMask').addEventListener('click', closeCourse);
+  // 考试页列表也可以点开看详情
+  $('#examWrap').addEventListener('click', function (e) {
+    var el = e.target;
+    while (el && el !== this) {
+      if (el.getAttribute && el.getAttribute('data-ei') != null) {
+        showExam(parseInt(el.getAttribute('data-ei'), 10));
+        return;
+      }
+      el = el.parentNode;
+    }
+  });
+
   $('#ttWrap').addEventListener('click', function (e) {
     var el = e.target;
     while (el && el !== this) {
