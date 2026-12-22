@@ -1391,7 +1391,7 @@
     html += csRow('时间', '<b>' + esc(when) + '</b>' +
       (slot ? '<br><span style="color:#8b93a7;font-size:12px">第 ' + slot.week + ' 周 周' + DAY[slot.day - 1] +
         ' 第 ' + slot.start + (slot.end !== slot.start ? '-' + slot.end : '') + ' 节</span>' : ''));
-    var placeTxt = examText(r, EXAM_PLACE);
+    var placeTxt = examText(r, EXAM_PLACE) || (slot && slot.room) || '';
     if (placeTxt) {
       html += csRow('地点', esc(placeTxt));
     } else {
@@ -1697,6 +1697,14 @@
         var v = String(r[k] == null ? '' : r[k]).trim();
         if (!v || v.length > 30) return;
         if (/(教|楼|室|馆|中心)/.test(v) && /[0-9A-Za-z]/.test(v)) room = v;
+      });
+    }
+    if (!room) {
+      // 还没有就找一个"像房间号"的值，比如 A101、3-201、5201
+      Object.keys(r).forEach(function (k) {
+        if (room) return;
+        var v = String(r[k] == null ? '' : r[k]).trim();
+        if (/^[A-Za-z]?\d{2,4}(-\d{1,4})?$/.test(v)) room = v;
       });
     }
 
@@ -2035,6 +2043,7 @@
       var name = examText(r, EXAM_NAME) || '未知科目';
       var time = examWhen(r);
       var place = examText(r, EXAM_PLACE);
+      if (!place) { try { var sl = examSlot(r, it.i); place = (sl && sl.room) || ''; } catch (e) {} }
       var seat = examText(r, EXAM_SEAT);
       var type = examText(r, EXAM_TYPE);
       var meta = [];
