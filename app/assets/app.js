@@ -1375,6 +1375,34 @@
     $('#csClose').addEventListener('click', closeCourse);
   }
 
+  /** 课表里点开考试格子：显示这场考试的详情 */
+  function showExam(ei) {
+    var r = (state.examRows || [])[ei];
+    if (!r) return;
+    var DAY = ['一', '二', '三', '四', '五', '六', '日'];
+    var slot = null;
+    try { slot = examSlot(r, ei); } catch (e) {}
+    var html = '<div class="cs-head">' +
+      '<div class="cs-dot" style="background:#e0483f"></div>' +
+      '<div><div class="cs-title">' + esc(examText(r, EXAM_NAME) || '考试') + '</div>' +
+      '<div class="cs-sub">考试</div></div></div>';
+    html += '<div class="cs-grid">';
+    var when = examWhen(r);
+    html += csRow('时间', '<b>' + esc(when) + '</b>' +
+      (slot ? '<br><span style="color:#8b93a7;font-size:12px">第 ' + slot.week + ' 周 周' + DAY[slot.day - 1] +
+        ' 第 ' + slot.start + (slot.end !== slot.start ? '-' + slot.end : '') + ' 节</span>' : ''));
+    html += csRow('地点', esc(examText(r, EXAM_PLACE) || '未安排教室'));
+    var seat = examText(r, EXAM_SEAT);
+    if (seat) html += csRow('座位', esc(seat));
+    var type = examText(r, EXAM_TYPE);
+    if (type) html += csRow('类型', esc(type));
+    html += '</div>';
+    html += '<button class="cs-close" id="csClose">关闭</button>';
+    $('#courseSheet').innerHTML = html;
+    $('#course').classList.remove('hidden');
+    $('#csClose').addEventListener('click', closeCourse);
+  }
+
   /* ================= 每门课自定义颜色 ================= */
   function getCourseColors() {
     try {
@@ -1568,7 +1596,9 @@
           var span = Math.min((c.end || c.start) - c.start + 1, sections.length - idx);
           html += '<div class="tt-cell" style="grid-row:' + row + ' / span ' + span +
             ';grid-column:' + (d + 1) + '">' +
-            '<div class="tt-course' + (c.isExam ? ' exam' : '') + '" data-idx="' + c.__i + '" style="background:' + (c.isExam ? '#e0483f' : colorOf(c.name)) + '">' +
+            '<div class="tt-course' + (c.isExam ? ' exam' : '') + '" data-idx="' + c.__i + '"' +
+              (c.isExam ? ' data-ei="' + c.__ei + '"' : '') +
+              ' style="background:' + (c.isExam ? '#e0483f' : colorOf(c.name)) + '">' +
             '<span class="n">' + esc(shortName(c.name)) + '</span>' +
             (c.isExam ? '<span class="exam-tag">考试</span>' : '') +
             (c.room ? '<span class="r room">' + esc(c.room) + '</span>' : '') +
@@ -1612,7 +1642,7 @@
   }
   /* ===== 把考试安排并进课表 ===== */
   // 把一条考试转成课表里的"格子"：算出第几周、周几、第几节
-  function examSlot(r) {
+  function examSlot(r, ei) {
     var dateStr = examText(r, EXAM_DATE);
     var timeStr = examText(r, EXAM_TIME);
     var all = dateStr + ' ' + timeStr;
@@ -1626,34 +1656,54 @@
     var week = Math.floor(diff / 7) + 1;
     var day = diff % 7 + 1;
 
-    // 按开始时间匹配最近的节次
-    var sec = 1;
-    var tm = timeStr.match(/(\d{1,2}):(\d{2})/);
-    if (tm) {
-      var mins = (+tm[1]) * 60 + (+tm[2]);
-      var bestD = 9999;
+    // 考试时间（可能含起止两个时间）：按时间映射到节次，长度=覆盖几节
+    var times = timeStr.match(/\d{1,2}:\d{2}/g) || [];
+    function nearestSec(hhmm, useEnd) {
+      var pp = hhmm.split(':');
+      var mins = (+pp[0]) * 60 + (+pp[1]);
+      var best = 1, bestD = 9999;
       SECTIONS.forEach(function (s, i) {
-        var pp = String(s[0]).split(':');
-        var sm = (+pp[0]) * 60 + (+pp[1]);
-        var dd = Math.abs(sm - mins);
-        if (dd < bestD) { bestD = dd; sec = i + 1; }
+        var a = String(s[0]).split(':');
+        var b = String(s[1] || s[0]).split(':');
+        var av = (+a[0]) * 60 + (+a[1]);
+        var bv = (+b[0]) * 60 + (+b[1]);
+        var dd = Math.abs((useEnd ? bv : av) - mins);
+        if (dd < bestD) { bestD = dd; best = i + 1; }
+      });
+      return best;
+    }
+    var secStart = 1, secEnd = 1;
+    if (times.length >= 1) secStart = nearestSec(times[0], false);
+    if (times.length >= 2) secEnd = nearestSec(times[1], true);
+    if (secEnd < secStart) secEnd = secStart;
+
+    // 教室：按候选字段取；取不到就从整行里找一个像教室的值兜底
+    var room = examText(r, EXAM_PLACE);
+    if (!room) {
+      Object.keys(r).forEach(function (k) {
+        if (room) return;
+        var v = String(r[k] == null ? '' : r[k]).trim();
+        if (!v || v.length > 30) return;
+        if (/(教|楼|室|馆|中心)/.test(v) && /[0-9A-Za-z]/.test(v)) room = v;
       });
     }
+
     return {
       name: examText(r, EXAM_NAME) || '考试',
-      teacher: '', room: examText(r, EXAM_PLACE), code: '',
-      day: day, start: sec, end: sec, weeks: '',
+      teacher: '', room: room, code: '',
+      day: day, start: secStart, end: secEnd, weeks: '',
       isExam: true, week: week,
-      __i: -1
+      __i: -1, __ei: (ei == null ? -1 : ei),
+      examTime: timeStr, examDate: dateStr
     };
   }
 
   // 某一周的考试（转换成课表格子）
   function examsForWeek(w) {
     var out = [];
-    (state.examRows || []).forEach(function (r) {
+    (state.examRows || []).forEach(function (r, ei) {
       var s = null;
-      try { s = examSlot(r); } catch (e) {}
+      try { s = examSlot(r, ei); } catch (e) {}
       if (s && s.week === w) out.push(s);
     });
     return out;
@@ -1664,11 +1714,14 @@
     var ex = [];
     try { ex = examsForWeek(w); } catch (e) {}
     if (!ex.length) return courses;
-    var keys = {};
-    ex.forEach(function (c) { keys[c.day + '_' + c.start] = 1; });
+    // 只要课程占的节次和考试占的节次有重叠，整门课就让位（考试优先）
     var kept = (courses || []).filter(function (c) {
       var e = c.end || c.start;
-      for (var k = c.start; k <= e; k++) if (keys[c.day + '_' + k]) return false;
+      for (var i = 0; i < ex.length; i++) {
+        var x = ex[i];
+        if (x.day !== c.day) continue;
+        if (!(e < x.start || c.start > x.end)) return false;
+      }
       return true;
     });
     return kept.concat(ex);
@@ -2940,6 +2993,8 @@
     var el = e.target;
     while (el && el !== this) {
       if (el.className && String(el.className).indexOf('tt-course') >= 0) {
+        var ei = el.getAttribute('data-ei');
+        if (ei != null) { showExam(parseInt(ei, 10)); return; }
         var i = el.getAttribute('data-idx');
         if (i != null) showCourse(parseInt(i, 10));
         return;
